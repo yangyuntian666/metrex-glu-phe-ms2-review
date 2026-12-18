@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MetReX 小肽标品 MS/MS 逐峰复核</title>
+<style>
+:root{font-family:"Microsoft YaHei",Arial,sans-serif;color:#17334b;background:#edf3f7;--blue:#14618a;--teal:#087e78;--amber:#a76013;--line:#d5e2eb}
+*{box-sizing:border-box}body{margin:0}header{background:#15344d;color:white;padding:24px 4%}header h1{margin:0 0 7px;font-size:30px}header p{margin:0;color:#d3e6f5}main{max-width:1500px;margin:20px auto;padding:0 20px 32px}
+.controls,.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}h2{margin:0 0 12px;font-size:20px}h3{font-size:16px;margin:14px 0 7px}p{line-height:1.65;margin:6px 0}small,.muted{color:#546d80;font-size:13px}label{font-size:13px;color:#365a72;display:flex;flex-direction:column;gap:5px}select,input,button{font:inherit;border:1px solid #b5cedc;border-radius:6px;padding:8px;background:#fff;color:#17334b}select{max-width:410px}button{cursor:pointer}button:hover{background:#e7f2f9}button.primary{color:white;background:var(--blue);border-color:var(--blue)}button.active{background:#17658e;color:white}button:disabled{cursor:not-allowed;opacity:.5}
+.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.spacer{flex:1}.status{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:14px}.status b{color:var(--blue)}.grid{display:grid;grid-template-columns: minmax(0,1.7fr) minmax(340px,1fr);gap:16px}.grid .panel{min-width:0}.toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0}svg.plot{width:100%;height:auto;min-height:220px;background:#fbfdfe}.plot text{font-size:12px;fill:#46657a}.plot line.peak{cursor:pointer;stroke-width:1.6}.plot line.peak:hover,.plot line.chosen{stroke-width:4}.scroll{max-height:530px;overflow:auto;border:1px solid #e3eaf0}table{border-collapse:collapse;width:100%;font-size:13px}th{background:#e9f2f7;color:#18364d;text-align:left;position:sticky;top:0;z-index:1}td,th{padding:8px;border-bottom:1px solid #e3edf4;vertical-align:top}tr[data-peak]{cursor:pointer}tr[data-peak]:hover,tr.selected{background:#e5f2f9}td.num{font-variant-numeric:tabular-nums;white-space:nowrap}.tag{display:inline-block;border-radius:5px;padding:2px 6px;margin:2px 4px 2px 0;background:#e8f3f7;color:#21566d;font-size:12px}.tag.yes{background:#d9f0ec;color:#075f59}.tag.warn{background:#fff0d7;color:var(--amber)}.tag.none{background:#f1f4f7;color:#617384}.warnbox{background:#fff7e6;border-left:4px solid #d39131;padding:11px;margin:8px 0}.goodbox{background:#e9f6f2;border-left:4px solid #168375;padding:11px;margin:8px 0}#detail img{max-width:100%;width:240px;display:block;border:1px solid #d8e4ea;margin:8px auto}code{overflow-wrap:anywhere;font-size:12px}details{margin-top:8px}summary{cursor:pointer;color:#125e86;font-weight:bold}.empty{text-align:center;padding:32px 10px;color:#627786}.metric{font-size:26px;font-weight:700;color:var(--blue)}.sub{color:#587185;font-size:13px}.panel-title{display:flex;align-items:center;gap:10px;justify-content:space-between}.comparison{display:none}.peaklegend{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0;font-size:13px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}.footer{font-size:13px;color:#526b7e;line-height:1.7;margin-top:15px}.help{max-width:1000px}.titleline{font-size:15px;font-weight:bold;color:#185b7e}.fragment-list{max-height:300px;overflow:auto}.fragitem{border-bottom:1px solid #e1e9ef;padding:8px 0}.wide{width:100%}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}.controls label select{max-width:100%}main{padding:0 10px}header h1{font-size:25px}}
+</style>
+</head>
+<body>
+<header><h1>MetReX 小肽标品 MS/MS 逐峰复核</h1><p>负离子谱图与专家碎片信息 · 单谱归属 · 任意标品镜像对比</p></header>
+<main>
+<div class="controls">
+<div class="status"><span><b>23</b> 个标品条目</span><span><b>35</b> 张质控实测谱 / 18 个结构</span><span><b>363</b> 条专家筛选碎片 m/z</span><span><b>2</b> 条待归属碎片</span></div>
+<div class="row"><label>离子模式<select id="mode"><option value="negative">负离子 [M−H]⁻</option></select></label>
+<label>标品<select id="standard"></select></label><label>碰撞能<select id="ce"><option>20</option><option>35</option></select></label>
+<label>查看方式<select id="view"><option value="single">单谱逐峰归属</option><option value="mirror">异构体 / 标品镜像对比</option></select></label>
+<label class="comparison">对照标品<select id="other"></select></label><label class="comparison">对照碰撞能<select id="otherCE"><option>20</option><option>35</option></select></label></div>
+<p id="meta" class="muted"></p>
+<div class="row"><label>相对强度下限 (%)<input id="threshold" type="number" min="0" max="100" step="0.1" value="0" style="width:112px"></label>
+<div class="toolbar" id="presets"><button data-th="0">全部</button><button data-th="1">1%</button><button data-th="10">10%</button><button data-th="20">20%</button><button data-th="30">30%</button><button data-th="40">40%</button></div><div class="spacer"></div>
+<button id="restore">恢复背景峰</button><button id="exportPeaks">导出逐峰 CSV</button><button id="exportLoss">导出峰间 CSV</button></div>
+<p class="muted">强度按各自原谱基峰归一化。显示筛选和背景峰剔除保存在当前浏览器。模型分数来自归档推理。</p>
+</div>
+<div class="grid">
+<section class="panel"><div class="panel-title"><h2>实测 MS/MS</h2><span id="which" class="muted"></span></div><div id="plot"></div>
+<div class="peaklegend"><span><i class="dot" style="background:#176a9c"></i>实测碎片</span><span><i class="dot" style="background:#0b897c"></i>专家筛选</span><span><i class="dot" style="background:#cf861e"></i>待归属</span></div>
+<p id="excluded" class="muted"></p></section>
+<section class="panel" id="detail"><h2>所选峰的证据</h2><div class="empty">点击谱图中的峰或逐峰表查看结构证据</div></section>
+</div>
+<div class="grid">
+<section class="panel"><div class="panel-title"><h2>逐峰核验表</h2><label>显示<select id="filter"><option value="all">全部保留峰</option><option value="manual">专家筛选及待归属</option><option value="model">模型有输出</option></select></label></div><div class="scroll" id="peakTable"></div></section>
+<section class="panel"><div class="panel-title"><h2>候选峰间中性丢失</h2><label>显示<select id="lossFilter"><option value="supported">模型支持的峰对</option><option value="all">全部质量差候选</option><option value="manual">专家筛选峰对</option><option value="selected">与所选峰相连</option></select></label></div><div class="scroll" id="lossTable"></div><small>质量差候选表示可能的丢失关系，其实际裂解路径仍需复核。</small></section>
+</div>
+<section class="panel"><h2>标品母体结构与信息</h2><div id="structure"></div></section>
+<p class="footer">模型 A 输出实测峰子结构及峰间关系支持分。MetFrag 以所选标品母体为假设提供质量匹配的候选碎片，RDKit 核对结构能否解析。页面支持有归档实测谱的复核及待补数据的专家清单查看。</p>
+</main>
+<script src="data.js"></script>
+<script>
+"use strict";
+const D=window.METREX_DATA,S=D.standards,$=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[x]));
+const names={carboxyl:"羧基",amide:"酰胺",amine_nonamide:"非酰胺胺基",aromatic_ring:"芳环",alpha_residue_backbone:"α 氨基酸骨架",alpha_peptide_connection:"α 肽键",gamma_glutamyl_connection:"γ 谷氨酰连接",sulfur:"含硫子结构"};
+const lossMass={NH3:17.0265491,H2O:18.01056468,CO:27.99491462,CO2:43.98982924,HCOOH:46.0054793};
+let side=0,selected=null,excluded={};try{excluded=JSON.parse(localStorage.getItem("metrex-peptide-negative-excluded")||"{}")}catch(e){}
+function save(){try{localStorage.setItem("metrex-peptide-negative-excluded",JSON.stringify(excluded))}catch(e){}}
+function standard(which){return S.find(x=>x.id===Number($(which?"other":"standard").value))}
+function spectrum(which){const a=standard(which);return a?.spectra[$(which?"otherCE":"ce").value]}
+function isMirror(){return $("view").value==="mirror"}
+function blocked(s){return new Set(excluded[s.id]||[])}
+function peaks(s){if(!s)return [];return s.peaks.filter(p=>p.rel>=Math.max(0,Math.min(100,Number($("threshold").value)||0))&&!blocked(s).has(p.id))}
+function fmt(x,d=5){return x==null?"—":Number(x).toFixed(d)}
+function expert(p){return p.expert.some(a=>a.status==="unassigned")?"待归属":p.expert.length?"专家筛选":""}
+function support(p){return Object.entries(p.tags).filter(([,v])=>v[1]).map(([k,v])=>names[k]+" "+v[0].toFixed(3))}
+function chip(s,cls=""){return '<span class="tag '+cls+'">'+esc(s)+'</span>'}
+function peakStatus(p){return p.fragments.length?(p.fragments.some(f=>f.valid)?"质量命中，有可解析候选":"质量命中，结构解析待复核"):"暂无 MetFrag 候选"}
+function option(a){return '<option value="'+a.id+'">'+esc(a.name)+(Object.keys(a.spectra).length?"":"（谱图待补）")+'</option>'}
+$("standard").innerHTML=S.map(option).join("");$("other").innerHTML=S.map(option).join("");
+$("standard").value=3;$("other").value=12;
+function current(){return spectrum(side)}
+function changeView(){side=0;selected=null;document.querySelectorAll(".comparison").forEach(x=>x.style.display=isMirror()?"flex":"none");render()}
+for(const id of ["standard","ce","view","other","otherCE"])$(id).addEventListener("change",changeView);
+for(const id of ["threshold","filter","lossFilter"])$(id).addEventListener("change",render);
+$("presets").addEventListener("click",e=>{if(e.target.dataset.th!=null){$("threshold").value=e.target.dataset.th;render()}});
+function choose(which,id){side=which;selected=id;render()}
+function mark(){const s=current();if(!s||selected==null)return;excluded[s.id]=[...new Set([...(excluded[s.id]||[]),selected])];save();selected=null;render()}
+function restorePeak(id){const s=current();if(!s)return;excluded[s.id]=(excluded[s.id]||[]).filter(x=>x!==id);save();render()}
+$("restore").onclick=()=>{const s=current();if(s){delete excluded[s.id];save();render()}};
+function renderPlot(){
+ const a=spectrum(0),b=isMirror()?spectrum(1):null,sa=standard(0),sb=standard(1);
+ if(!a&&!b){$("plot").innerHTML='<div class="empty">当前选择暂无通过质控的实测谱。请查看下方专家碎片清单。</div>';return}
+ const mirror=isMirror(),W=920,H=mirror?345:300,L=54,R=18,top=23,base=mirror?H/2:H-35,amp=mirror?base-top-12:base-top;
+ const maxMz=Math.ceil(Math.max(1,sa.precursor,sb&&mirror?sb.precursor:0,...(a?a.peaks.map(p=>p.mz):[]),...(b?b.peaks.map(p=>p.mz):[]))/50)*50;
+ const x=m=>L+m/maxMz*(W-L-R),col=p=>expert(p)==="待归属"?"#cf861e":expert(p)?"#0b897c":"#176a9c";
+ let parts=['<svg class="plot" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg"><line x1="'+L+'" x2="'+(W-R)+'" y1="'+base+'" y2="'+base+'" stroke="#7893a8"/>'];
+ for(let m=0;m<=maxMz;m+=maxMz>400?100:50){parts.push('<text x="'+x(m)+'" y="'+(H-9)+'" text-anchor="middle">'+m+'</text>')}
+ for(const v of [0,25,50,75,100]){for(const sign of (mirror?[1,-1]:[1])){if(v===0&&sign===-1)continue;let y=base-sign*v*amp/100;parts.push('<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#dbe6ed"/><text x="'+(L-7)+'" y="'+(y+4)+'" text-anchor="end">'+v+'</text>')}}
+ for(const [s,k,sign] of [[a,0,1],[b,1,-1]]){if(!s)continue; const visible=peaks(s); for(const p of visible){let px=x(p.mz),py=base-sign*p.rel*amp/100;parts.push('<line class="peak '+(side===k&&selected===p.id?"chosen":"")+'" data-side="'+k+'" data-id="'+p.id+'" x1="'+px+'" x2="'+px+'" y1="'+base+'" y2="'+py+'" stroke="'+col(p)+'"><title>'+p.mz.toFixed(5)+' m/z · '+p.rel.toFixed(2)+'%</title></line>')}
+ const topPeaks=[...visible].sort((u,v)=>v.rel-u.rel).slice(0,5);for(const p of topPeaks){const py=base-sign*p.rel*amp/100;parts.push('<text x="'+x(p.mz)+'" y="'+(py+(sign===1?-5:14))+'" text-anchor="middle">'+p.mz.toFixed(3)+'</text>')}}
+ parts.push('<text x="'+(W-16)+'" y="'+(H-10)+'" text-anchor="end">m/z</text></svg>');$("plot").innerHTML=parts.join("");
+ $("plot").querySelectorAll("[data-id]").forEach(e=>e.onclick=()=>choose(Number(e.dataset.side),Number(e.dataset.id)));
+}
+function renderDetail(){
+ const s=current(),st=standard(side),p=s?.peaks.find(p=>p.id===selected);$("which").textContent=side?"对照谱":"主谱";
+ if(!s){$("detail").innerHTML='<h2>所选峰的证据</h2><div class="warnbox">'+esc(st.unavailable?.[$(side?"otherCE":"ce").value]||"谱图暂不可用")+'</div><p>可在逐峰表查看专家提供的理论碎片 m/z。</p>';return}
+ if(!p){$("detail").innerHTML='<h2>所选峰的证据</h2><div class="empty">点击谱图中的峰或逐峰表查看结构证据</div>';return}
+ const sulfurConflict=p.tags.sulfur?.[1]&&!/S(?![a-z])/.test(st.formula);const labels=Object.entries(p.tags).map(([k,v])=>chip(names[k]+": "+v[0].toFixed(3),v[1]?"yes":"none")).join("");
+ const valid=p.fragments.filter(f=>f.valid).length,manual=p.expert.map(a=>chip((a.status==="unassigned"?"待归属":"专家筛选")+" "+fmt(a.mz)+(a.ppm==null?"":" ("+fmt(a.ppm,2)+" ppm)"),a.status==="unassigned"?"warn":"yes")).join("");
+ $("detail").innerHTML='<h2>所选峰的证据</h2><div class="metric">'+fmt(p.mz)+'</div><p>'+esc(st.name)+' · '+s.ce+' eV · 相对强度 '+fmt(p.rel,2)+'%</p><div class="toolbar"><button id="removePeak">剔除背景离子</button></div><h3>专家信息与模型 A</h3>'+(manual||chip("无专家选峰记录","none"))+'<p>'+(labels||'当前峰无归档预测标签')+'</p>'+(sulfurConflict?'<p class="warnbox">元素一致性待核对：母体分子式无硫，模型给出了含硫标签。</p>':'')+'<h3>MetFrag 候选碎片</h3><p class="'+(p.fragments.length&&!valid?"warnbox":"goodbox")+'">'+esc(peakStatus(p))+' · 质量命中 '+p.fragments.length+'，可解析 '+valid+'，解析失败 '+(p.fragments.length-valid)+'</p>'+(p.drawing?'<img alt="可解析候选结构示例" src="'+p.drawing+'">':'')+
+ (p.fragments.length?'<details><summary>全部候选碎片与离子式</summary><div class="fragment-list">'+p.fragments.map(f=>'<div class="fragitem">'+chip(f.valid?"可解析":"解析待复核",f.valid?"yes":"warn")+'<code>'+esc(f.smiles)+'</code><br><small>'+esc(f.ions.join(" / "))+'</small></div>').join("")+'</div></details>':'')+'<p class="muted">候选结构属于理论碎裂解释，支持分为模型的标签置信度。</p>';
+ $("removePeak").onclick=mark;
+}
+function renderTable(){
+ const s=current(),st=standard(side);
+ let html='<table><thead><tr><th>峰号</th><th>m/z</th><th>相对强度</th><th>归属证据</th></tr></thead><tbody>';
+ if(!s){let vals=[...st.listed.map(mz=>({mz,status:"专家筛选"})),...st.unknown.map(mz=>({mz,status:"待归属"}))];html+=vals.map(a=>'<tr><td>—</td><td>'+fmt(a.mz)+'</td><td>—</td><td>'+chip(a.status,a.status==="待归属"?"warn":"yes")+' · 理论 m/z</td></tr>').join("")}
+ else{
+ let ps=peaks(s);let f=$("filter").value;if(f==="manual")ps=ps.filter(p=>p.expert.length);if(f==="model")ps=ps.filter(p=>Object.keys(p.tags).length);
+ html+=ps.map(p=>'<tr data-peak="'+p.id+'" class="'+(p.id===selected?"selected":"")+'"><td>'+p.id+'</td><td class="num">'+fmt(p.mz)+'</td><td class="num">'+fmt(p.rel,2)+'%</td><td>'+ (expert(p)?chip(expert(p),expert(p)==="待归属"?"warn":"yes"):"")+support(p).map(v=>chip(v,"yes")).join("")+ '<small>'+esc(peakStatus(p))+'</small></td></tr>').join("");
+ if(!ps.length)html+='<tr><td colspan="4" class="empty">当前筛选无峰</td></tr>';
+ if(s.unmatched.length)html+='<tr><td colspan="4"><strong>专家理论碎片未匹配实测峰</strong><br>'+s.unmatched.map(a=>chip(fmt(a.mz),a.status==="unassigned"?"warn":"none")).join("")+'</td></tr>';
+ }
+ $("peakTable").innerHTML=html+'</tbody></table>';$("peakTable").querySelectorAll("[data-peak]").forEach(e=>e.onclick=()=>choose(side,Number(e.dataset.peak)));
+}
+function candidateLoss(s){
+ if(!s)return [];
+ const ps=peaks(s),ids=new Set(ps.map(p=>p.id)),arch=new Map(s.relations.map(e=>[e.parent_peak_id+"|"+e.child_peak_id+"|"+e.loss,e])),rels=[];
+ for(const a of [{id:0,mz:s.precursor},...ps])for(const b of ps){const delta=a.mz-b.mz;if(delta<16||delta>47)continue;for(const [loss,m] of Object.entries(lossMass)){const err=delta-m;if(Math.abs(err)>.002+15e-6*(a.mz+b.mz))continue;const old=arch.get(a.id+"|"+b.id+"|"+loss);rels.push({a:a.id,b:b.id,parent:a.mz,child:b.mz,loss,err:1000*err,score:old?.score??null,supported:old?.supported??false,expert:(a.id===0||!!expert(a))&&!!expert(b)})}}
+ return rels;
+}
+function renderLoss(){
+ const s=current();let rel=candidateLoss(s);const f=$("lossFilter").value;
+ if(f==="supported")rel=rel.filter(x=>x.supported);if(f==="manual")rel=rel.filter(x=>x.expert);if(f==="selected")rel=rel.filter(x=>x.a===selected||x.b===selected);
+ $("lossTable").innerHTML='<table><thead><tr><th>上游 → 下游 m/z</th><th>丢失</th><th>误差 mDa</th><th>模型支持</th></tr></thead><tbody>'+rel.map(x=>'<tr data-peak="'+x.b+'"><td class="num">'+fmt(x.parent)+' → '+fmt(x.child)+'</td><td>'+x.loss+'</td><td>'+fmt(x.err,2)+'</td><td>'+ (x.score==null?chip("未评分","none"):chip(fmt(x.score,3),x.supported?"yes":"none"))+'</td></tr>').join("")+(rel.length?"":'<tr><td colspan="4" class="empty">当前选择无可展示关系</td></tr>')+'</tbody></table>';
+ $("lossTable").querySelectorAll("[data-peak]").forEach(e=>e.onclick=()=>choose(side,Number(e.dataset.peak)));
+}
+function render(){
+ const a=standard(0),s=spectrum(0),b=isMirror()?standard(1):null,bs=isMirror()?spectrum(1):null;
+ $("meta").textContent=a.name+" · "+a.formula+" · 前体 "+fmt(s?.precursor??a.precursor)+" m/z · RT "+fmt(s?.rt??a.rt[$("ce").value],3)+" min"+(s?"":" · "+(a.unavailable?.[$("ce").value]||"实测谱暂不可用"))+(b?" / 对照："+b.name+(bs?"":"（实测谱暂不可用）"):"");
+ if(isMirror()&&spectrum(side)==null&&spectrum(1-side)!=null){side=1-side;selected=null}
+ const cur=current(),hidden=cur?(excluded[cur.id]||[]):[];$("excluded").innerHTML="已剔除背景峰（"+hidden.length+"） "+hidden.map(id=>'<button data-restore="'+id+'">峰 '+id+' 恢复</button>').join("");
+ $("excluded").querySelectorAll("[data-restore]").forEach(e=>e.onclick=()=>restorePeak(Number(e.dataset.restore)));
+ $("restore").disabled=!cur||!hidden.length;$("exportLoss").disabled=!cur;
+ const st=standard(side);$("structure").innerHTML='<div class="row">'+(st.parent?'<img width="270" alt="标品结构" src="'+st.parent+'">':'')+'<div><h3>'+esc(st.name)+'</h3><p>'+esc(st.formula)+' · 理论前体 '+fmt(st.precursor)+' m/z</p>'+(st.smiles?'<code>'+esc(st.smiles)+'</code>':'<p class="muted">母体结构图待补；已保留专家碎片信息。</p>')+'<p>实测谱 '+Object.keys(st.spectra).length+' 张 · 专家筛选碎片 '+st.listed.length+' · 待归属 '+st.unknown.length+'</p></div></div>';
+ renderPlot();renderDetail();renderTable();renderLoss();
+}
+function dl(name,rows){const text=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\n"),a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\uFEFF"+text],{type:"text/csv;charset=utf-8"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$("exportPeaks").onclick=()=>{const s=current(),st=standard(side);const head=["标品","CE","峰号","实测m/z","相对强度%","专家理论m/z","状态","A支持标签","MetFrag质量命中","可解析"];const rows=s?peaks(s).map(p=>[st.name,s.ce,p.id,p.mz,p.rel,p.expert.map(a=>a.mz).join(";"),expert(p),support(p).join(";"),p.fragments.length,p.fragments.filter(f=>f.valid).length]):[...st.listed.map(m=>[st.name,$(side?"otherCE":"ce").value,"","","",m,"专家筛选","","",""]),...st.unknown.map(m=>[st.name,$(side?"otherCE":"ce").value,"","","",m,"待归属","","",""])];dl("metrex_peaks.csv",[head,...rows])};
+$("exportLoss").onclick=()=>dl("metrex_losses.csv",[["上游m/z","下游m/z","中性丢失","误差mDa","模型支持分"],...candidateLoss(current()).map(x=>[x.parent,x.child,x.loss,x.err,x.score])]);
+document.addEventListener("click",e=>{const t=e.target.closest("[data-side]");if(t)choose(+t.dataset.side,+t.dataset.id)});
+render();
+</script>
+</body></html>
