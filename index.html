@@ -47,10 +47,10 @@ button.danger{color:#8b3828;border:1px solid #d6a79a;background:#fff8f5}button.d
   <div class="review-options">
     <label id="single-control">实测谱图 <select id="spectrum-select" aria-label="选择单张实测 MS2 谱图"></select></label>
     <div class="controls" id="mirror-control" hidden><button type="button" id="ce20" aria-pressed="true">CE 20 eV</button><button type="button" id="ce35" aria-pressed="false">CE 35 eV</button></div>
-    <label>相对强度 ≥ <select id="intensity-preset" aria-label="最低相对强度"><option value="0">全部</option><option value="1">1%</option><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="custom">自定义</option></select></label>
-    <label id="custom-control" hidden>自定义 <input id="intensity-custom" required type="number" min="0" max="100" step="any" inputmode="decimal" value="0" aria-label="手动相对强度百分比"> % <button id="intensity-apply" type="button">应用</button></label>
+    <label>纵坐标 <select id="intensity-mode"><option value="relative">相对离子强度 (%)</option><option value="absolute">绝对离子强度（原始值）</option></select></label><label id="preset-control">相对强度 ≥ <select id="intensity-preset" aria-label="最低相对强度"><option value="0">全部</option><option value="1">1%</option><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="40">40%</option><option value="custom">自定义</option></select></label>
+    <label id="custom-control" hidden>自定义 <input id="intensity-custom" required type="number" min="0" max="100" step="any" inputmode="decimal" value="0" aria-label="手动强度阈值"> <span id="threshold-unit">%</span> <button id="intensity-apply" type="button">应用</button></label>
   </div>
-  <p class="line-note">强度按每张原始谱的基峰归一化为 100%。点击或悬停可查看逐峰归属，使用峰表中的“剔除背景”可从当前工作谱排除离子。</p>
+  <p class="line-note">相对强度按各自原谱基峰归一化为 100%。绝对强度采用原始实验信号值，镜像两谱使用统一强度刻度。两种模式均可手动输入阈值。点击或悬停可查看逐峰归属，使用峰表中的“剔除背景”可从当前工作谱排除离子。</p>
   <div id="chart" role="img" aria-label="实测 MS2 逐峰归属谱图"></div>
   <div class="spectrum-meta" id="meta"></div>
   <div class="review-actions"><button type="button" id="restore-visible">恢复当前谱的所有背景峰</button><button type="button" id="export-review">导出逐峰核验 CSV</button><button type="button" id="export-losses">导出当前峰间关系 CSV</button></div>
@@ -71,7 +71,7 @@ button.danger{color:#8b3828;border:1px solid #d6a79a;background:#fff8f5}button.d
     <select id="peak-filter" aria-label="峰表筛选"><option value="all">全部保留峰</option><option value="teacher">人工选峰</option><option value="model">模型有输出</option></select>
     <input id="peak-search" type="search" placeholder="查 m/z 或峰号" aria-label="查找质荷比或峰号" size="13"></div></div>
   <p id="peak-count" class="line-note"></p>
-  <div class="scroll"><table><thead><tr><th>谱</th><th>峰号</th><th>实测 m/z</th><th>相对强度</th><th>归属证据</th><th>核验</th></tr></thead><tbody id="peak-table"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>谱</th><th>峰号</th><th>实测 m/z</th><th>峰强度</th><th>归属证据</th><th>核验</th></tr></thead><tbody id="peak-table"></tbody></table></div>
 </section>
 <section aria-labelledby="loss-heading">
   <div class="head"><h2 id="loss-heading">候选峰间中性丢失</h2><select id="loss-filter" aria-label="峰间关系筛选"><option value="supported">模型支持的峰对</option><option value="all">全部质量差候选</option><option value="teacher">人工选峰计算</option><option value="selected">与所选峰相连</option></select></div>
@@ -134,8 +134,11 @@ try{
 for(const s of data.spectra)if(!exclusions[s.id])exclusions[s.id]=new Set();
 const originalBases=new Map(data.spectra.map(s=>[s.id,Math.max(...s.peaks.map(p=>p.rawIntensity))]));
 const relative=(s,p)=>100*p.rawIntensity/originalBases.get(s.id);
+const absoluteMode=()=> $("intensity-mode").value==="absolute";
+const valueOf=(s,p)=>absoluteMode()?p.rawIntensity:relative(s,p);
+const intensityText=(s,p)=>absoluteMode()?p.rawIntensity.toLocaleString("en-US",{maximumFractionDigits:3}):pct(relative(s,p))+"%";
 const excluded=(s,p)=>exclusions[s.id].has(p.id);
-const active=(s,p)=>!excluded(s,p)&&relative(s,p)>=threshold;
+const active=(s,p)=>!excluded(s,p)&&valueOf(s,p)>=threshold;
 const remaining=s=>s.peaks.filter(p=>active(s,p));
 const storedLosses=new Map(data.spectra.map(s=>[s.id,new Map(s.losses.map(x=>[lossKey(x.from,x.to,x.loss),x]))]));
 let liveLosses=new Map();
@@ -187,7 +190,7 @@ function showPeak(s,p) {
   if(!s||!p||!active(s,p))return;
   selected={s,p};
   $("exclude-selected").disabled=false;
-  $("peak-title").innerHTML='<strong class="'+classOf(s)+'">'+escapeText(s.name)+'</strong> · #'+p.id+' · m/z '+f(p.mz)+' · '+pct(relative(s,p))+'%';
+  $("peak-title").innerHTML='<strong class="'+classOf(s)+'">'+escapeText(s.name)+'</strong> · #'+p.id+' · m/z '+f(p.mz)+' · '+intensityText(s,p)+' · '+(absoluteMode()?'相对 '+pct(relative(s,p))+'%':'原始 '+p.rawIntensity.toLocaleString("en-US",{maximumFractionDigits:3}));
   const tags=Object.entries(p.tags);
   const filtered=tags.filter(([,v])=>v[1]).sort((a,b)=>b[1][0]-a[1][0]);
   const showTag=([key,value])=>'<span class="tag">'+escapeText(data.names[key])+' '+f(value[0],3)+'</span>';
@@ -225,7 +228,7 @@ function drawPeaks(){
     const q=Object.entries(p.tags).filter(([,v])=>v[1]).map(([k,v])=>data.names[k]+" "+f(v[0],3));
     const counts=["γ","α"].map(k=>k+" "+p.frag[k].length+" 个").join(" / ");
     const notes=[p.teacher?p.teacher.kind:"",q.length?q.join("、"):p.status,p.sulfur?"含硫标签待核":"",(p.frag["γ"].length||p.frag["α"].length)?"候选碎片 "+counts:""].filter(Boolean).join(" · ");
-    return '<tr data-sid="'+s.id+'" data-pid="'+p.id+'" '+(selected&&s===selected.s&&p===selected.p?'class="selected"':'')+'><td class="'+classOf(s)+'">'+s.linkage+'</td><td><button aria-label="查看 '+s.name+' 第 '+p.id+' 峰">'+p.id+'</button></td><td class="mono">'+f(p.mz)+'</td><td class="mono">'+pct(relative(s,p))+'%</td><td>'+escapeText(notes)+'</td><td><button class="exclude-peak" data-exclude="true" aria-label="剔除 '+s.name+' 第 '+p.id+' 背景峰">剔除背景</button></td></tr>';
+    return '<tr data-sid="'+s.id+'" data-pid="'+p.id+'" '+(selected&&s===selected.s&&p===selected.p?'class="selected"':'')+'><td class="'+classOf(s)+'">'+s.linkage+'</td><td><button aria-label="查看 '+s.name+' 第 '+p.id+' 峰">'+p.id+'</button></td><td class="mono">'+f(p.mz)+'</td><td class="mono">'+intensityText(s,p)+'</td><td>'+escapeText(notes)+'</td><td><button class="exclude-peak" data-exclude="true" aria-label="剔除 '+s.name+' 第 '+p.id+' 背景峰">剔除背景</button></td></tr>';
   }).join("");
 }
 function drawLosses(){
@@ -240,25 +243,28 @@ function drawLosses(){
     +endpoint(s,x.from,x.fromMz)+' → '+endpoint(s,x.to,x.toMz)+'</td><td>'+escapeText(x.loss)+'</td><td class="mono">'+f(x.mda,2)+'</td><td class="mono '+(x.score===null?'score-pending':'')+'">'+(x.score===null?"未评分":f(x.score,5)+(x.accepted?" · 支持":" · 未通过"))+'</td></tr>').join("");
 }
 function drawChart(){
-  const list=current(), mirrored=mode==="mirror";
+  const list=current(), mirrored=mode==="mirror", abs=absoluteMode();
+  const scale=abs?Math.max(1,...list.map(s=>originalBases.get(s.id))):100;
+  const ticks=(mirrored?[-1,-0.5,0,0.5,1]:[0,0.25,0.5,0.75,1]).map(v=>v*scale);
+  const tickText=ticks.map(v=>abs?Number(Math.abs(v).toPrecision(3)).toLocaleString("en-US",{maximumFractionDigits:3}):String(Math.abs(v)));
   const colors={γ:["#a1b6bf","#006487"],α:["#ccbaab","#924b23"]};
   const traces=list.flatMap(s=>[false,true].map(marked=>{
     const peaks=remaining(s).filter(p=>Boolean(p.teacher)===marked);
-    return {type:"bar",x:peaks.map(p=>p.mz),y:peaks.map(p=>relative(s,p)*(mirrored&&s.linkage==="α"?-1:1)),width:marked?0.48:0.18,
-      customdata:peaks.map(p=>[s.id,p.id]),text:peaks.map(p=>"峰 #"+p.id+" · "+f(p.mz)+" · "+pct(relative(s,p))+"%"+(p.teacher?" · 人工选峰":"")),
+    return {type:"bar",x:peaks.map(p=>p.mz),y:peaks.map(p=>valueOf(s,p)*(mirrored&&s.linkage==="α"?-1:1)),width:marked?0.48:0.18,
+      customdata:peaks.map(p=>[s.id,p.id]),text:peaks.map(p=>"峰 #"+p.id+" · "+f(p.mz)+" · "+pct(relative(s,p))+"% · 原始强度 "+p.rawIntensity.toLocaleString("en-US",{maximumFractionDigits:3})+(p.teacher?" · 人工选峰":"")),
       hovertemplate:"%{text}<extra>"+s.name+"</extra>",marker:{color:colors[s.linkage][Number(marked)]},showlegend:false};
   }));
   const raw=list.flatMap(s=>s.peaks.map(p=>p.mz));
-  const layout={margin:{l:60,r:22,t:12,b:47},height:360,barmode:"overlay",hovermode:"closest",hoverdistance:12,
+  const layout={margin:{l:abs?100:60,r:22,t:12,b:47},height:360,barmode:"overlay",hovermode:"closest",hoverdistance:12,
     paper_bgcolor:"#fff",plot_bgcolor:"#fff",font:{family:"Microsoft YaHei UI, sans-serif",size:13,color:"#223f53"},
     xaxis:{title:{text:"实测 m/z",standoff:8},range:[Math.max(0,Math.min(...raw)-3),Math.max(300,...raw)+3],gridcolor:"#edf2f5",linecolor:"#a0b4c1"},
-    yaxis:{title:{text:"相对基峰强度 / %",standoff:5},range:mirrored?[-110,110]:[0,110],tickvals:mirrored?[-100,-50,0,50,100]:[0,25,50,75,100],
-      ticktext:mirrored?["100","50","0","50","100"]:["0","25","50","75","100"],gridcolor:"#e1ebf1",zerolinecolor:"#7b9bad",fixedrange:true},
+    yaxis:{title:{text:abs?"绝对离子强度（原始值）":"相对离子强度 / %",standoff:5},range:mirrored?[-1.1*scale,1.1*scale]:[0,1.1*scale],tickvals:ticks,
+      ticktext:tickText,gridcolor:"#e1ebf1",zerolinecolor:"#7b9bad",fixedrange:true},
     shapes:[],annotations:[]};
   if(mirrored){
     layout.shapes.push({type:"line",x0:128.035,x1:128.035,yref:"paper",y0:0,y1:1,layer:"below",line:{color:"#a2b6c2",width:1,dash:"dot"}});
-    layout.annotations.push({xref:"paper",yref:"y",x:0.01,y:95,text:"<b>γ‑Glu‑Phe</b>",showarrow:false,font:{color:"#096380"}},
-      {xref:"paper",yref:"y",x:0.01,y:-95,text:"<b>α‑Glu‑Phe</b>",showarrow:false,font:{color:"#8b4823"}});
+    layout.annotations.push({xref:"paper",yref:"y",x:0.01,y:0.95*scale,text:"<b>γ‑Glu‑Phe</b>",showarrow:false,font:{color:"#096380"}},
+      {xref:"paper",yref:"y",x:0.01,y:-0.95*scale,text:"<b>α‑Glu‑Phe</b>",showarrow:false,font:{color:"#8b4823"}});
     if(ce===20)layout.shapes.push({type:"line",x0:275.104,x1:275.104,yref:"paper",y0:0,y1:1,layer:"below",line:{color:"#a2b6c2",width:1,dash:"dot"}});
   }
   Plotly.react(chart,traces,layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:["select2d","lasso2d","autoScale2d"]}).then(()=>{
@@ -288,7 +294,7 @@ function refresh(){
   $("removed-summary").textContent="已剔除背景峰（"+removed.length+"）";
   $("removed-items").innerHTML=removed.map(([s,p])=>'<button data-restore-sid="'+s.id+'" data-restore-pid="'+p.id+'">'+s.linkage+' #'+p.id+' · '+f(p.mz)+' · 恢复</button>').join("");
   $("restore-visible").disabled=!removed.length;
-  $("review-notice").textContent="当前阈值 ≥ "+threshold+"%；保留 "+activePeaks.length+" 峰，背景剔除 "+removed.length+" 峰。峰间质量差关系已重算；归档 A 分数沿用原始谱推理结果。";
+  $("review-notice").textContent="当前阈值 ≥ "+threshold+(absoluteMode()?"（原始强度）":"%")+"；保留 "+activePeaks.length+" 峰，背景剔除 "+removed.length+" 峰。峰间质量差关系已重算；归档 A 分数沿用原始谱推理结果。";
   $("files").innerHTML=list.map(s=>'<p class="line-note">'+escapeText(s.name)+" · "+s.ce+" eV · "+escapeText(s.source)+" · "+escapeText(s.scan)+'</p>').join("");
 }
 function setMode(next, chosenId=null){
@@ -312,7 +318,7 @@ function setEnergy(energy){
   refresh();
 }
 function applyThreshold(value){
-  if(String(value).trim()===""||!Number.isFinite(Number(value))||Number(value)<0||Number(value)>100){
+  if(String(value).trim()===""||!Number.isFinite(Number(value))||Number(value)<0||(!absoluteMode()&&Number(value)>100)){
     $("intensity-custom").reportValidity();return false;
   }
   threshold=Number(value);
@@ -327,12 +333,12 @@ function csvExport(name,head,rows){
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function reviewRows(){
-  return current().flatMap(s=>s.peaks.map(p=>[s.id,s.name,s.ce,s.source,s.scan,p.id,p.mz,p.rawIntensity,relative(s,p),threshold,
+  return current().flatMap(s=>s.peaks.map(p=>[s.id,s.name,s.ce,s.source,s.scan,p.id,p.mz,p.rawIntensity,relative(s,p),absoluteMode()?"absolute":"relative",threshold,
     excluded(s,p)?"人工背景剔除":active(s,p)?"保留":"强度低于阈值",p.status,
     Object.entries(p.tags).filter(([,v])=>v[1]).map(([k,v])=>data.names[k]+":"+v[0]).join(";")]));
 }
 function relationRows(){
-  return current().flatMap(s=>(liveLosses.get(s.id)||[]).map(x=>[s.id,s.name,s.ce,threshold,x.from,x.to,x.fromMz,x.toMz,x.loss,x.delta,x.mda,x.score,
+  return current().flatMap(s=>(liveLosses.get(s.id)||[]).map(x=>[s.id,s.name,s.ce,absoluteMode()?"absolute":"relative",threshold,x.from,x.to,x.fromMz,x.toMz,x.loss,x.delta,x.mda,x.score,
     x.score===null?"未评分":x.accepted?"归档模型支持":"归档模型未通过"]));
 }
 $("structures").innerHTML=["γ","α"].map(kind=>'<div><strong>'+kind+'‑Glu‑Phe</strong><img alt="'+kind+'‑Glu‑Phe 母体结构" src="'+data.structures[kind].image+'"><code>'+escapeText(data.structures[kind].smiles)+'</code></div>').join("");
@@ -343,6 +349,12 @@ $("mode-mirror").addEventListener("click",()=>setMode("mirror"));
 $("spectrum-select").addEventListener("change",e=>{singleId=e.target.value;ce=get(singleId).ce;refresh();});
 $("ce20").addEventListener("click",()=>setEnergy(20));
 $("ce35").addEventListener("click",()=>setEnergy(35));
+$("intensity-mode").addEventListener("change",()=>{
+  const abs=absoluteMode();$("preset-control").hidden=abs;$("custom-control").hidden=!abs;
+  $("threshold-unit").textContent=abs?"原始强度":"%";
+  if(abs){$("intensity-custom").removeAttribute("max");$("intensity-preset").value="custom";}else{$("intensity-custom").max=100;$("intensity-preset").value="0";}
+  applyThreshold(0);
+});
 $("intensity-preset").addEventListener("change",e=>{
   const custom=e.target.value==="custom";$("custom-control").hidden=!custom;
   if(custom){$("intensity-custom").value=threshold;$("intensity-custom").focus();}
@@ -356,8 +368,8 @@ $("removed-items").addEventListener("click",e=>{
   const button=e.target.closest("[data-restore-sid]");if(!button)return;
   const s=get(button.dataset.restoreSid);changeExclusion(s,s.peaks.find(p=>p.id===Number(button.dataset.restorePid)),false);
 });
-$("export-review").addEventListener("click",()=>csvExport("glu_phe_manual_review.csv",["谱图ID","谱图","CE_eV","原始WIFF","扫描","峰号","实测m/z","原始强度","相对基峰强度%","最低相对强度%","核验状态","原模型状态","原模型支持标签"],reviewRows()));
-$("export-losses").addEventListener("click",()=>csvExport("glu_phe_recalculated_loss_pairs.csv",["谱图ID","谱图","CE_eV","最低相对强度%","上游峰号","下游峰号","上游m/z","下游m/z","候选中性丢失","实测质量差","偏差mDa","原模型分数","分数状态"],relationRows()));
+$("export-review").addEventListener("click",()=>csvExport("glu_phe_manual_review.csv",["谱图ID","谱图","CE_eV","原始WIFF","扫描","峰号","实测m/z","原始强度","相对基峰强度%","阈值模式","最低强度","核验状态","原模型状态","原模型支持标签"],reviewRows()));
+$("export-losses").addEventListener("click",()=>csvExport("glu_phe_recalculated_loss_pairs.csv",["谱图ID","谱图","CE_eV","阈值模式","最低强度","上游峰号","下游峰号","上游m/z","下游m/z","候选中性丢失","实测质量差","偏差mDa","原模型分数","分数状态"],relationRows()));
 $("peak-filter").addEventListener("change",drawPeaks);
 $("peak-search").addEventListener("input",drawPeaks);
 $("loss-filter").addEventListener("change",drawLosses);
