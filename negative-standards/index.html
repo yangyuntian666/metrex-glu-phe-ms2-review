@@ -27,11 +27,11 @@
 <button id="restore">恢复背景峰</button><button id="exportPeaks">导出逐峰 CSV</button><button id="exportLoss">导出峰间 CSV</button></div>
 <p class="muted">相对强度按各自原谱基峰归一化。绝对强度采用原始实验信号值，镜像两谱使用统一刻度。手动阈值随当前纵坐标单位切换。显示筛选和背景峰剔除保存在当前浏览器。模型分数来自归档推理。</p>
 </div>
-<div class="grid">
+<section class="mxv" id="mxv"></section><div class="grid">
 <section class="panel"><div class="panel-title"><h2>实测 MS/MS</h2><span id="which" class="muted"></span></div><div id="plot"></div>
 <div class="peaklegend"><span><i class="dot" style="background:#176a9c"></i>实测碎片</span><span><i class="dot" style="background:#0b897c"></i>专家筛选</span><span><i class="dot" style="background:#cf861e"></i>待归属</span></div>
 <p id="excluded" class="muted"></p></section>
-<section class="panel" id="detail"><h2>所选峰的证据</h2><div class="empty">点击谱图中的峰或逐峰表查看结构证据</div></section>
+<style>.mxv{border:1px solid #c6dce2;background:#f1f7fa;color:#173e5c;border-radius:12px;padding:14px;margin:12px auto;font:14px/1.65 system-ui;max-width:1500px}.mxv b,.mxv a{color:#006e65}.mxv .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mxv article{padding:10px;background:white;border-radius:9px;overflow-wrap:anywhere}.mxv img{display:block;width:100%;height:159px;object-fit:contain}.mxv select{max-width:100%;width:100%;padding:6px}.mxv button{background:white;color:#17616c;margin:3px;border:1px solid #aacdd1;padding:6px;border-radius:6px;cursor:pointer}.mxv .sel{background:#067767;color:white}.mxv h3{margin:3px 0 8px}.mxv summary{cursor:pointer}@media(max-width:680px){.mxv .pair{grid-template-columns:1fr}}</style><section class="panel" id="detail"><h2>所选峰的证据</h2><div class="empty">点击谱图中的峰或逐峰表查看结构证据</div></section>
 </div>
 <div class="grid">
 <section class="panel"><div class="panel-title"><h2>逐峰核验表</h2><label>显示<select id="filter"><option value="all">全部保留峰</option><option value="manual">专家筛选及待归属</option><option value="model">模型有输出</option></select></label></div><div class="scroll" id="peakTable"></div></section>
@@ -91,7 +91,18 @@ function renderPlot(){
  parts.push('<text x="'+(W-16)+'" y="15" text-anchor="end">m/z</text></svg>');$("plot").innerHTML=parts.join("");
  $("plot").querySelectorAll("[data-id]").forEach(e=>e.onclick=()=>choose(Number(e.dataset.side),Number(e.dataset.id)));
 }
-function renderDetail(){
+
+function mxStd(){
+ const a=standard(side),s=current(),el=$('mxv')
+ if(!s){el.textContent='当前能量没有可用标品谱';return}
+ const p=s.peaks.find(z=>z.id===selected)||s.peaks.find(z=>z.expert.length)||s.peaks[0]
+ if(!p){el.textContent='无可用峰';return}
+ const match=x=>x?.peaks.filter(z=>Math.abs(z.mz-p.mz)<=p.mz*30e-6).sort((a,b)=>Math.abs(a.mz-p.mz)-Math.abs(b.mz-p.mz))[0]
+ const others=S.filter(t=>Object.values(t.spectra).some(x=>match(x)))
+ el.innerHTML='<h3>同一标品 · 两档碰撞能量</h3><b>'+esc(a.name)+'　m/z '+fmt(p.mz,6)+'</b><div class="pair">'+[20,35].map(v=>{let x=a.spectra[v],z=match(x);return '<article>CE '+v+'　'+(z?fmt(z.mz,6)+'<br>相对强度 '+fmt(z.rel,2)+'% · '+z.fragments.length+' 种计算结构'+(z.drawing?'<img alt="峰对应结构" src="'+z.drawing+'">':''):(x?'未找到邻近峰':'无参考谱'))+'</article>'}).join('')+'</div><details><summary>'+others.length+' 种标品有邻近峰（±30 ppm）</summary>'+others.map(t=>esc(t.name)).join(' · ')+'</details>按原始采集峰比较，含未勾选峰。邻近质量不代表碎片归属相同。<br><a href="../intestine-two-ions/">查看四条实际样品谱</a>'
+}
+
+function renderDetail(){mxStd();
  const s=current(),st=standard(side),p=s?.peaks.find(p=>p.id===selected);$("which").textContent=side?"对照谱":"主谱";
  if(!s){$("detail").innerHTML='<h2>所选峰的证据</h2><div class="warnbox">'+esc(st.unavailable?.[$(side?"otherCE":"ce").value]||"谱图暂不可用")+'</div><p>可在逐峰表查看专家提供的理论碎片 m/z。</p>';return}
  if(!p){$("detail").innerHTML='<h2>所选峰的证据</h2><div class="empty">点击谱图中的峰或逐峰表查看结构证据</div>';return}
